@@ -15,7 +15,8 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Extract ZIP
-        run: unzip -q JARNAIL_EV_LOADER_GITHUB_ACTIONS.zip -d project
+        run: |
+          unzip -q JARNAIL_EV_LOADER_FIXED.zip -d project
 
       - name: Setup Java 17
         uses: actions/setup-java@v5
