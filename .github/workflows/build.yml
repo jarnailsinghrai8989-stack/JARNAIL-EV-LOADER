@@ -1,5 +1,5 @@
 
-name: Build Mine Carrom APK
+name: Build Mine Carrom APK From ZIP
 
 on:
   workflow_dispatch:
@@ -13,53 +13,77 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v6
 
       - name: Setup Java 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept Android SDK Licenses
+      - name: Extract Android Project ZIP
         run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          yes | "$SDKMANAGER" --licenses || true
+          ZIP_FILE="ON.TOP.FILE_with_GitHub_Action_FIXED.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Project ZIP not found!"
+            ls -la
+            exit 1
+          fi
+
+          mkdir -p extracted_project
+          unzip -q "$ZIP_FILE" -d extracted_project
+
+          echo "ZIP extracted successfully"
+          find extracted_project -maxdepth 3 -type f | head -100
 
       - name: Install Android NDK
         run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+
+          yes | "$SDKMANAGER" --licenses || true
+
           "$SDKMANAGER" --install "ndk;22.0.7026061"
 
-      - name: Locate Gradle Wrapper
+      - name: Find Gradle Wrapper
         id: gradle
         run: |
-          GRADLEW=$(find . -type f -name gradlew -not -path "*/.gradle/*" | head -n 1)
+          GRADLEW=$(find extracted_project -type f -name gradlew | head -n 1)
 
           if [ -z "$GRADLEW" ]; then
-            echo "ERROR: gradlew file not found!"
-            echo "Repository files:"
-            find . -maxdepth 4 -type f | sort | head -200
+            echo "ERROR: gradlew not found inside ZIP!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLEW")
 
-          echo "Gradle wrapper found: $GRADLEW"
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
           chmod +x "$GRADLEW"
 
-      - name: Build Debug APK
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Gradle project found: $PROJECT_DIR"
+
+      - name: Build APK
         working-directory: ${{ steps.gradle.outputs.project_dir }}
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p output
+
+          find extracted_project -type f -path "*/build/outputs/apk/debug/*.apk" -exec cp {} output/ \;
+
+          if [ -z "$(ls -A output)" ]; then
+            echo "ERROR: APK not generated!"
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Mine-Carrom-APK
-          path: |
-            **/build/outputs/apk/debug/*.apk
+          path: output/*.apk
           if-no-files-found: error
           retention-days: 7
           
