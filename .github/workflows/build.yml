@@ -21,23 +21,45 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Accept Android SDK Licenses
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          yes | "$SDKMANAGER" --licenses || true
+
       - name: Install Android NDK
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "ndk;22.0.7026061"
 
-      - name: Grant Execute Permission
-        run: chmod +x gradlew
+      - name: Locate Gradle Wrapper
+        id: gradle
+        run: |
+          GRADLEW=$(find . -type f -name gradlew -not -path "*/.gradle/*" | head -n 1)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "ERROR: gradlew file not found!"
+            echo "Repository files:"
+            find . -maxdepth 4 -type f | sort | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW")
+
+          echo "Gradle wrapper found: $GRADLEW"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          chmod +x "$GRADLEW"
 
       - name: Build Debug APK
+        working-directory: ${{ steps.gradle.outputs.project_dir }}
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Mine-Carrom-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            **/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
           
